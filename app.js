@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id), usd = n => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const cents = n => n < 1 ? (n * 100).toFixed(1) + "¢" : usd(n);
+const HOUR = 36e5, STALE = 12 * HOUR, EXPIRED = 72 * HOUR;   // label older prices; stop showing them after 3 days
+const age = s => s.checked ? Date.now() - new Date(s.checked) : Infinity;
 let data, shown = 10;
 const store = { get: k => { try { return localStorage.getItem("cs-" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("cs-" + k, v); } catch {} } };
 
@@ -11,6 +13,7 @@ function ago(iso) {
 function card(o, best) {
   const i = o.item, s = data.stores[i.store], tags = [];
   if (i.was) tags.push(`<span class="sale">Sale, was ${usd(i.was)}</span>`);
+  if (age(s) > STALE) tags.push(`<span class="old">Price from ${ago(s.checked)}</span>`);
   if (i.steel) tags.push("<span>Steel case</span>");
   if (i.reman) tags.push("<span>Remanufactured</span>");
   if (i.uses.includes("other")) tags.push("<span>Check bullet type</span>");
@@ -25,9 +28,11 @@ function card(o, best) {
 }
 function draw() {
   const cal = $("cal").value, use = $("use").value, want = +$("qty").value, r = rank(data, cal, use, want), best = r.near[0];
-  const old = Date.now() - new Date(data.updated) > 36 * 36e5;
-  $("status").className = old ? "warn" : "";
-  $("status").textContent = `Prices checked ${ago(data.updated)}.` + (old ? " They may have changed, so confirm at the store." : "");
+  const all = Object.values(data.stores), fresh = all.filter(s => age(s) <= STALE), newest = all.map(s => s.checked).filter(Boolean).sort().pop();
+  $("status").className = fresh.length < all.length ? "warn" : "";
+  $("status").textContent = fresh.length === all.length ? `All ${all.length} stores checked, latest ${ago(newest)}.`
+    : fresh.length ? `${fresh.length} of ${all.length} stores checked recently. Older prices are labeled.`
+    : `Prices last checked ${ago(newest)}. Confirm at the store.`;
   $("top").innerHTML = best ? `<h2>Best price near ${want.toLocaleString()} rounds</h2>` + card(best, true) : `<h2>Nothing near ${want.toLocaleString()} rounds</h2><p class="fine">No store has this in stock in that amount right now. Try another quantity or use.</p>`;
   const alt = (o, h) => o ? `<h2>${h}</h2>` + (best ? `<p class="save">Saves ${cents(best.cpr - o.cpr)} a round, ${usd(Math.abs(o.total - best.total))} ${o.total > best.total ? "more" : "less"} in total</p>` : "") + card(o) : "";
   $("alts").innerHTML = alt(r.fewer, "Better value: buy fewer") + alt(r.more, "Better value: buy more");
@@ -36,7 +41,7 @@ function draw() {
   $("more").hidden = rest.length <= shown;
 }
 function foot() {
-  const L = Object.values(data.stores).map(s => `<li><a href="${esc(s.home)}" target="_blank" rel="noopener">${esc(s.name)}</a>: ${s.count.toLocaleString()} listings${s.ok ? "" : `, last checked ${s.checked ? ago(s.checked) : "never"}`}. ${s.free ? `Free shipping over $${s.free}. ` : ""}${s.ship ? `Otherwise ${usd(s.ship)}.` : `${s.free ? "Otherwise shipping is" : "Shipping is"} estimated by weight.`}</li>`).join("");
+  const L = Object.values(data.stores).map(s => `<li><a href="${esc(s.home)}" target="_blank" rel="noopener">${esc(s.name)}</a>: ${s.count.toLocaleString()} listings${age(s) > EXPIRED ? " (hidden, too old)" : ""}, checked ${s.checked ? ago(s.checked) : "never"}. ${s.free ? `Free shipping over $${s.free}. ` : ""}${s.ship ? `Otherwise ${usd(s.ship)}.` : `${s.free ? "Otherwise shipping is" : "Shipping is"} estimated by weight.`}</li>`).join("");
   $("foot").innerHTML = `<h2>Stores checked</h2><ul>${L}</ul><p>“About” means the store only shows shipping at checkout, so it's an estimate. Sales tax isn't included.</p><p>You buy from the store, which handles payment, age checks and delivery rules. Federal minimum age is 18 for rifle and shotgun ammo and 21 for handgun ammo. Some ranges don't allow steel case, so check first.</p>`;
 }
 for (const id of ["cal", "use", "qty"]) $(id).addEventListener("change", () => { store.set(id, $(id).value); shown = 10; draw(); });
@@ -52,6 +57,7 @@ async function load() {
     const r = await fetch("prices.json", { cache: "no-cache" });
     if (!r.ok) throw 0;
     data = await r.json();
+    data.items = data.items.filter(i => age(data.stores[i.store]) <= EXPIRED);
   } catch { if (!data) $("status").textContent = "Couldn't load prices. Check your connection and reopen the app."; return; }
   if (!$("cal").options.length) {
     for (const k of data.order) $("cal").add(new Option(data.calibers[k].label, k));   // 9mm is first, so it is the default

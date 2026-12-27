@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cheap Shot</title>
+<meta name="description" content="Lowest delivered ammo prices, ranked by cost per round.">
+<meta name="theme-color" content="#0b1523">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="bar"><h1>Cheap <b>Shot</b></h1><button id="share" type="button">Share</button></div>
+  <form id="pick">
+    <label class="wide">Caliber<select id="cal"></select></label>
+    <label>Use<select id="use"><option value="range">Range</option><option value="defense">Self-defense</option><option value="hunting">Hunting</option></select></label>
+    <label>Rounds<select id="qty"><option>50</option><option>100</option><option>250</option><option selected>500</option><option>1000</option></select></label>
+  </form>
+</header>
+<main>
+  <p id="status" role="status">Loading prices…</p>
+  <section id="top"></section>
+  <section id="alts"></section>
+  <section id="list"></section>
+  <button id="more" type="button" hidden>Show more</button>
+  <footer id="foot"></footer>
+</main>
+<script src="rank.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

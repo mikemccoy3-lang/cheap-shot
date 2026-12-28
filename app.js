@@ -3,6 +3,7 @@ const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&
 const cents = n => n < 1 ? (n * 100).toFixed(1) + "¢" : usd(n);
 const HOUR = 36e5, STALE = 12 * HOUR, EXPIRED = 72 * HOUR;   // label older prices; stop showing them after 3 days
 const age = s => s.checked ? Date.now() - new Date(s.checked) : Infinity;
+const itemAge = i => i.at ? Date.now() - new Date(i.at) : age(data.stores[i.store]);
 let data, shown = 10;
 const store = { get: k => { try { return localStorage.getItem("cs-" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("cs-" + k, v); } catch {} } };
 
@@ -13,7 +14,7 @@ function ago(iso) {
 function card(o, best) {
   const i = o.item, s = data.stores[i.store], tags = [];
   if (i.was) tags.push(`<span class="sale">Sale, was ${usd(i.was)}</span>`);
-  if (age(s) > STALE) tags.push(`<span class="old">Price from ${ago(s.checked)}</span>`);
+  if (itemAge(i) > STALE) tags.push(`<span class="old">Price from ${ago(i.at || s.checked)}</span>`);
   if (i.steel) tags.push("<span>Steel case</span>");
   if (i.reman) tags.push("<span>Remanufactured</span>");
   if (i.uses.includes("other")) tags.push("<span>Check bullet type</span>");
@@ -57,7 +58,7 @@ async function load() {
     const r = await fetch("prices.json", { cache: "no-cache" });
     if (!r.ok) throw 0;
     data = await r.json();
-    data.items = data.items.filter(i => age(data.stores[i.store]) <= EXPIRED);
+    data.items = data.items.filter(i => itemAge(i) <= EXPIRED);
   } catch { if (!data) $("status").textContent = "Couldn't load prices. Check your connection and reopen the app."; return; }
   if (!$("cal").options.length) {
     for (const k of data.order) $("cal").add(new Option(data.calibers[k].label, k));   // 9mm is first, so it is the default

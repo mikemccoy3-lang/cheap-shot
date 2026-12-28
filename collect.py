@@ -48,6 +48,14 @@ class Host:
                     self.rules.append((len(val), key == "allow", re.compile(rx)))
 
     def _raw(self, path):
+        for wait in (3, 10, None):          # retry dropped connections, never a refusal from the store
+            try: return self._once(path)
+            except urllib.error.HTTPError: raise
+            except OSError:
+                if wait is None: raise
+                time.sleep(wait)
+
+    def _once(self, path):
         time.sleep(max(0, self.last + PAUSE - time.time()))
         try:
             req = urllib.request.Request(urllib.parse.urljoin(self.base, path), headers={"User-Agent": UA})
@@ -173,23 +181,24 @@ def normalise(raw, store, cal, drop):
         reman=bool(re.search(r"reman|reload|refurb", t, re.I)))
 
 def run_store(name):
-    s, items, dropped, errors, rawlist = STORES[name], {}, {}, [], []
+    s, items, dropped, errors, rawlist, failed = STORES[name], {}, {}, [], [], []
     try: host = None if CACHE else Host(s["base"])
-    except Exception as e: return name, [], {}, [f"robots.txt: {e}"]
+    except Exception as e: return name, [], {}, [f"robots.txt: {e}"], list(s["pages"])
     def drop(why, what): dropped.setdefault(why, []).append(what)
     for cal, target in s["pages"].items():
         if CACHE: break
         try:
             for raw in READERS[s["kind"]](host, name, cal, target):
                 rawlist.append([cal, raw])
-        except Exception as e: errors.append(f"{cal}: {type(e).__name__} {e}")
+        except Exception as e: errors.append(f"{cal}: {type(e).__name__} {e}"); failed.append(cal)
     raw_file = RAW and RAW / f"{name}.json"
     if CACHE: rawlist = json.loads(raw_file.read_text())
     elif raw_file: raw_file.write_text(json.dumps(rawlist))
     for cal, raw in rawlist:
         it = normalise(raw, name, cal, drop)
         if it: items[(it["url"], cal)] = it
-    return name, list(items.values()), dropped, errors
+    # a caliber that broke off partway is replaced by its last complete list (see main)
+    return name, [i for i in items.values() if i["cal"] not in failed], dropped, errors, failed
 
 def main():
     out = HERE / "prices.json"
@@ -197,11 +206,12 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     items, stores, report = [], {}, {}
     with cf.ThreadPoolExecutor(len(STORES)) as ex:
-        for name, got, dropped, errors in ex.map(run_store, STORES):
-            ok = bool(got) and not errors
-            stamp = now
-            if not ok and not got:   # keep the last good prices, with their real age
-                got = [i for i in old["items"] if i["store"] == name]; stamp = old["stores"].get(name, {}).get("checked")
+        for name, got, dropped, errors, failed in ex.map(run_store, STORES):
+            was = old["stores"].get(name, {}).get("checked")
+            kept = [i | {"at": i.get("at") or was} for i in old["items"] if i["store"] == name and (i["cal"] in failed or not got)]
+            ok, stamp = bool(got) and not errors, now if got else was
+            if not got: kept = [{k: v for k, v in i.items() if k != "at" or v != was} for i in kept]
+            got += kept     # "at" marks a price older than the store's own check time
             stores[name] = {k: STORES[name][k] for k in ("name", "home", "free", "ship")} | {"checked": stamp, "ok": ok, "count": len(got)}
             items += got; report[name] = {"errors": errors, "dropped": dropped}
             print(f"{name:9} {len(got):4} listings  dropped {sum(map(len, dropped.values())):3}  errors {errors or 'none'}")

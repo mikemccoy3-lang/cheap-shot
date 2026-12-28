@@ -40,6 +40,10 @@ a.deal:active{border-color:var(--orange-lt)}
 .best .tags span{border-color:#fff}
 .best .go{background:#000;color:#fff;text-align:center;border-radius:8px;padding:14px}
 .save{font-weight:700;color:var(--orange-lt);margin:0 0 10px}
+#also nav{display:grid;gap:10px;margin-top:12px}
+#also a{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:0 16px;border:2px solid var(--line);border-radius:8px;color:#fff;font-weight:700;text-decoration:none}
+#also a::after{content:"›";color:var(--orange-lt);font-size:26px;line-height:1}
+#also a:active{border-color:var(--orange-lt)}
 #more{width:100%;min-height:52px}
 footer{color:var(--soft);font-size:16px;margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
 footer a{color:#fff}
